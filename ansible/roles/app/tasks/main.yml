@@ -1,0 +1,72 @@
+---
+# roles/app/tasks/main.yml
+# Builds Docker images and deploys the microservices stack
+
+- name: Check that docker-compose.yml exists
+  stat:
+    path: "{{ compose_file }}"
+  register: compose_stat
+
+- name: Fail if compose file is missing
+  fail:
+    msg: "docker-compose.yml not found at {{ compose_file }}"
+  when: not compose_stat.stat.exists
+
+- name: Stop existing stack (if running)
+  command: docker compose -f {{ compose_file }} down --remove-orphans
+  args:
+    chdir: "{{ project_dir }}"
+  ignore_errors: true
+  changed_when: false
+
+- name: Build all service images
+  command: docker compose -f {{ compose_file }} build --no-cache
+  args:
+    chdir: "{{ project_dir }}"
+  register: build_result
+
+- name: Show build output
+  debug:
+    var: build_result.stdout_lines
+
+- name: Start the full stack
+  command: docker compose -f {{ compose_file }} up -d
+  args:
+    chdir: "{{ project_dir }}"
+
+- name: Wait for PostgreSQL to be healthy (up to 60s)
+  command: docker inspect --format="{{ '{{' }}.State.Health.Status{{ '}}' }}" postgres
+  register: pg_health
+  until: pg_health.stdout == "healthy"
+  retries: 12
+  delay: 5
+  changed_when: false
+
+- name: Wait for all services to be ready
+  uri:
+    url: "http://localhost:{{ item.port }}/health"
+    status_code: 200
+  register: health_check
+  until: health_check.status == 200
+  retries: 15
+  delay: 5
+  loop:
+    - { name: auth,         port: 3001 }
+    - { name: product,      port: 3002 }
+    - { name: order,        port: 3003 }
+    - { name: user,         port: 3004 }
+    - { name: notification, port: 3005 }
+    - { name: payment,      port: 3006 }
+  loop_control:
+    label: "{{ item.name }}-service"
+
+- name: Show running containers
+  command: docker compose -f {{ compose_file }} ps
+  args:
+    chdir: "{{ project_dir }}"
+  register: ps_output
+  changed_when: false
+
+- name: Print container status
+  debug:
+    var: ps_output.stdout_lines

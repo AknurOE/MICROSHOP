@@ -1,0 +1,38 @@
+---
+# ============================================================
+# SRE End-Term Project — Main Ansible Playbook
+# Runs locally (no remote hosts required)
+# Usage: ansible-playbook -i inventory.ini site.yml
+# ============================================================
+
+- name: Full SRE Stack Deployment
+  hosts: local
+  become: false
+
+  vars:
+    project_dir: "{{ playbook_dir }}/.."
+    compose_file: "{{ project_dir }}/docker-compose.yml"
+
+  pre_tasks:
+    - name: Display deployment start message
+      debug:
+        msg: "Starting SRE microservices deployment on {{ inventory_hostname }}"
+
+  roles:
+    - docker
+    - app
+    - monitoring
+
+  post_tasks:
+    - name: Show service URLs
+      debug:
+        msg:
+          - "Frontend    : http://localhost:80"
+          - "Grafana     : http://localhost:3000  (admin / admin)"
+          - "Prometheus  : http://localhost:9090"
+          - "Auth        : http://localhost:3001/health"
+          - "Product     : http://localhost:3002/health"
+          - "Order       : http://localhost:3003/health"
+          - "User        : http://localhost:3004/health"
+          - "Notification: http://localhost:3005/health"
+          - "Payment     : http://localhost:3006/health"

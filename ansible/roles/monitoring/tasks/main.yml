@@ -1,0 +1,50 @@
+---
+# roles/monitoring/tasks/main.yml
+# Verifies monitoring stack is healthy and prints dashboard URLs
+
+- name: Wait for Prometheus to be ready
+  uri:
+    url: "http://localhost:9090/-/ready"
+    status_code: 200
+  register: prom_ready
+  until: prom_ready.status == 200
+  retries: 12
+  delay: 5
+
+- name: Wait for Grafana to be ready
+  uri:
+    url: "http://localhost:3000/api/health"
+    status_code: 200
+  register: grafana_ready
+  until: grafana_ready.status == 200
+  retries: 12
+  delay: 5
+
+- name: Check Prometheus targets are being scraped
+  uri:
+    url: "http://localhost:9090/api/v1/targets"
+    return_content: true
+  register: prom_targets
+  changed_when: false
+
+- name: Count active scrape targets
+  set_fact:
+    active_targets: "{{ (prom_targets.json.data.activeTargets | length) }}"
+
+- name: Report monitoring status
+  debug:
+    msg:
+      - "Prometheus is UP — {{ active_targets }} active scrape targets"
+      - "Grafana is UP    — http://localhost:3000 (admin/admin)"
+      - "All SLO alerts are loaded from alert_rules.yml"
+
+- name: Verify alert rules are loaded
+  uri:
+    url: "http://localhost:9090/api/v1/rules"
+    return_content: true
+  register: alert_rules
+  changed_when: false
+
+- name: Show loaded alert rules count
+  debug:
+    msg: "Alert rule groups loaded: {{ alert_rules.json.data.groups | length }}"

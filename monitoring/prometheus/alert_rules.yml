@@ -1,0 +1,265 @@
+groups:
+
+  # ──────────────────────────────────────────────────────────────
+  # GROUP 1: Service Availability (SLO: uptime >= 99%)
+  # ──────────────────────────────────────────────────────────────
+  - name: service_availability
+    rules:
+
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.job }} is DOWN"
+          description: "Prometheus cannot scrape {{ $labels.job }} (instance {{ $labels.instance }}). Service has been unreachable for more than 1 minute."
+
+      - alert: AuthServiceDown
+        expr: up{job="auth-service"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          service: auth
+        annotations:
+          summary: "AUTH SERVICE IS DOWN"
+          description: "Auth service is unreachable. Users cannot log in or register."
+
+      - alert: OrderServiceDown
+        expr: up{job="order-service"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          service: order
+        annotations:
+          summary: "ORDER SERVICE IS DOWN"
+          description: "Order service is unreachable. Order creation and retrieval are unavailable."
+
+      - alert: PaymentServiceDown
+        expr: up{job="payment-service"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          service: payment
+        annotations:
+          summary: "PAYMENT SERVICE IS DOWN"
+          description: "Payment service is unreachable. No payments can be processed."
+
+      - alert: UptimeBelowSLO
+        # Fires when any service has been down > 1% of the last hour (SLO: 99% uptime)
+        expr: |
+          (
+            avg_over_time(up[1h]) < 0.99
+          )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SLO breach: {{ $labels.job }} uptime below 99%"
+          description: "Service {{ $labels.job }} has uptime of {{ $value | humanizePercentage }} over the last hour, breaching the 99% SLO."
+
+  # ──────────────────────────────────────────────────────────────
+  # GROUP 2: Error Rate (SLO: error rate <= 1%)
+  # ──────────────────────────────────────────────────────────────
+  - name: error_rate
+    rules:
+
+      - alert: HighErrorRateWarning
+        expr: |
+          (
+            sum by (job) (rate(auth_http_requests_total{status="500"}[5m]))
+            + sum by (job) (rate(order_http_requests_total{status="500"}[5m]))
+            + sum by (job) (rate(product_http_requests_total{status="500"}[5m]))
+            + sum by (job) (rate(user_http_requests_total{status="500"}[5m]))
+            + sum by (job) (rate(notification_http_requests_total{status="500"}[5m]))
+            + sum by (job) (rate(payment_http_requests_total{status="500"}[5m]))
+          ) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "5xx errors detected across services"
+          description: "One or more services are returning HTTP 500 errors. Rate: {{ $value }} req/s."
+
+      - alert: OrderServiceHighErrorRate
+        expr: |
+          (
+            sum(rate(order_http_requests_total{status="500"}[5m]))
+            /
+            sum(rate(order_http_requests_total[5m]))
+          ) > 0.01
+        for: 2m
+        labels:
+          severity: critical
+          service: order
+        annotations:
+          summary: "Order service error rate above SLO (1%)"
+          description: "Order service 5xx error rate is {{ $value | humanizePercentage }}, exceeding the 1% SLO threshold."
+
+      - alert: PaymentHighFailureRate
+        expr: |
+          (
+            sum(rate(payments_processed_total{result="failed"}[5m]))
+            /
+            sum(rate(payments_processed_total[5m]))
+          ) > 0.20
+        for: 3m
+        labels:
+          severity: warning
+          service: payment
+        annotations:
+          summary: "Payment failure rate above 20%"
+          description: "{{ $value | humanizePercentage }} of payment attempts are failing in the last 5 minutes."
+
+      - alert: AuthHighFailureRate
+        expr: |
+          (
+            sum(rate(auth_http_requests_total{status="401"}[5m]))
+            /
+            sum(rate(auth_http_requests_total[5m]))
+          ) > 0.30
+        for: 5m
+        labels:
+          severity: warning
+          service: auth
+        annotations:
+          summary: "High rate of failed login attempts (>30%)"
+          description: "{{ $value | humanizePercentage }} of auth requests are returning 401. Possible brute-force attack."
+
+  # ──────────────────────────────────────────────────────────────
+  # GROUP 3: Latency (SLO: p95 latency <= 200ms)
+  # ──────────────────────────────────────────────────────────────
+  - name: latency
+    rules:
+
+      - alert: HighLatencyWarning
+        expr: |
+          histogram_quantile(0.95,
+            sum by (job, le) (
+              rate(http_request_duration_seconds_bucket[5m])
+            )
+          ) > 0.2
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 latency above SLO (200ms) for {{ $labels.job }}"
+          description: "95th percentile response time is {{ $value | humanizeDuration }}, exceeding the 200ms SLO for {{ $labels.job }}."
+
+      - alert: HighLatencyCritical
+        expr: |
+          histogram_quantile(0.95,
+            sum by (job, le) (
+              rate(http_request_duration_seconds_bucket[5m])
+            )
+          ) > 1.0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL latency (>1s) for {{ $labels.job }}"
+          description: "p95 response time is {{ $value | humanizeDuration }} for {{ $labels.job }}. Immediate investigation required."
+
+  # ──────────────────────────────────────────────────────────────
+  # GROUP 4: Infrastructure — Node Resources
+  # ──────────────────────────────────────────────────────────────
+  - name: infrastructure
+    rules:
+
+      - alert: HighCPUUsage
+        expr: |
+          100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on {{ $labels.instance }}"
+          description: "CPU usage is {{ $value | humanize }}% on {{ $labels.instance }}, above the 80% threshold."
+
+      - alert: CriticalCPUUsage
+        expr: |
+          100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 95
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL CPU usage on {{ $labels.instance }}"
+          description: "CPU usage is {{ $value | humanize }}% — system may be unresponsive."
+
+      - alert: HighMemoryUsage
+        expr: |
+          (
+            (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes)
+            / node_memory_MemTotal_bytes
+          ) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on {{ $labels.instance }}"
+          description: "Memory usage is {{ $value | humanize }}% on {{ $labels.instance }}."
+
+      - alert: CriticalMemoryUsage
+        expr: |
+          (
+            (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes)
+            / node_memory_MemTotal_bytes
+          ) * 100 > 95
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL memory usage — OOM risk on {{ $labels.instance }}"
+          description: "Memory usage is {{ $value | humanize }}%. System is at risk of OOM kill."
+
+      - alert: DiskSpaceLow
+        expr: |
+          (
+            (node_filesystem_size_bytes{fstype!~"tmpfs|fuse.lxcfs"} - node_filesystem_free_bytes{fstype!~"tmpfs|fuse.lxcfs"})
+            / node_filesystem_size_bytes{fstype!~"tmpfs|fuse.lxcfs"}
+          ) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk usage above 80% on {{ $labels.instance }}"
+          description: "Filesystem {{ $labels.mountpoint }} is {{ $value | humanize }}% full on {{ $labels.instance }}."
+
+      - alert: DiskSpaceCritical
+        expr: |
+          (
+            (node_filesystem_size_bytes{fstype!~"tmpfs|fuse.lxcfs"} - node_filesystem_free_bytes{fstype!~"tmpfs|fuse.lxcfs"})
+            / node_filesystem_size_bytes{fstype!~"tmpfs|fuse.lxcfs"}
+          ) * 100 > 95
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL disk space on {{ $labels.instance }}"
+          description: "Filesystem {{ $labels.mountpoint }} is {{ $value | humanize }}% full. Immediate action required."
+
+  # ──────────────────────────────────────────────────────────────
+  # GROUP 5: Database
+  # ──────────────────────────────────────────────────────────────
+  - name: database
+    rules:
+
+      - alert: OrderServiceDBErrors
+        expr: rate(order_db_errors_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: order
+        annotations:
+          summary: "Order service is experiencing DB connection errors"
+          description: "order_db_errors_total is increasing at {{ $value | humanize }} errors/s. Likely misconfigured DB_HOST or postgres is down."
+
+      - alert: HighNotificationBacklog
+        expr: rate(notifications_sent_total[5m]) == 0
+        for: 10m
+        labels:
+          severity: warning
+          service: notification
+        annotations:
+          summary: "No notifications have been sent in 10 minutes"
+          description: "Notification service may be stalled or receiving no events."

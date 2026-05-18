@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MicroShop</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+    header { background: #1e293b; padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; }
+    header h1 { font-size: 1.5rem; color: #38bdf8; }
+    nav button { background: none; border: 1px solid #334155; color: #94a3b8; padding: 8px 16px; border-radius: 6px; cursor: pointer; margin-left: 8px; transition: all 0.2s; }
+    nav button:hover, nav button.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+    .container { max-width: 1100px; margin: 40px auto; padding: 0 24px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    h2 { font-size: 1.3rem; color: #38bdf8; margin-bottom: 20px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+    .card h3 { color: #f1f5f9; margin-bottom: 8px; }
+    .card p { color: #94a3b8; font-size: 0.9rem; }
+    .price { color: #4ade80; font-size: 1.1rem; font-weight: bold; margin-top: 8px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    input, textarea { width: 100%; background: #0f172a; border: 1px solid #334155; color: #e2e8f0; padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 0.95rem; }
+    input:focus, textarea:focus { outline: none; border-color: #38bdf8; }
+    button.btn { background: #38bdf8; color: #0f172a; border: none; padding: 10px 22px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.95rem; transition: background 0.2s; }
+    button.btn:hover { background: #0ea5e9; }
+    button.btn.danger { background: #f87171; }
+    .status { padding: 8px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 0.9rem; }
+    .status.success { background: #14532d; color: #4ade80; }
+    .status.error { background: #7f1d1d; color: #f87171; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 0.78rem; font-weight: 600; }
+    .badge.ok { background: #14532d; color: #4ade80; }
+    .badge.err { background: #7f1d1d; color: #f87171; }
+    .chat-box { height: 300px; overflow-y: auto; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+    .msg { margin-bottom: 10px; }
+    .msg .sender { font-size: 0.8rem; color: #38bdf8; margin-bottom: 2px; }
+    .msg .text { background: #1e293b; padding: 8px 12px; border-radius: 6px; font-size: 0.9rem; }
+    .row { display: flex; gap: 12px; }
+    .row input { flex: 1; }
+    label { font-size: 0.85rem; color: #94a3b8; margin-bottom: 4px; display: block; }
+    #userInfo { font-size: 0.9rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>🛒 MicroShop</h1>
+  <div style="display:flex;align-items:center;gap:12px">
+    <span id="userInfo">Not logged in</span>
+    <nav>
+      <button class="active" onclick="showSection('products')">Products</button>
+      <button onclick="showSection('orders')">Orders</button>
+      <button onclick="showSection('chat')">Chat</button>
+      <button onclick="showSection('auth')">Login</button>
+      <button onclick="showSection('health')">Health</button>
+    </nav>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- AUTH -->
+  <div id="auth" class="section">
+    <h2>Authentication</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+      <div class="card">
+        <h3>Register</h3>
+        <br>
+        <label>Username</label>
+        <input id="reg-username" placeholder="john_doe" />
+        <label>Email</label>
+        <input id="reg-email" type="email" placeholder="john@example.com" />
+        <label>Password</label>
+        <input id="reg-password" type="password" placeholder="••••••••" />
+        <div id="reg-status"></div>
+        <button class="btn" onclick="register()">Register</button>
+      </div>
+      <div class="card">
+        <h3>Login</h3>
+        <br>
+        <label>Email</label>
+        <input id="login-email" type="email" placeholder="john@example.com" />
+        <label>Password</label>
+        <input id="login-password" type="password" placeholder="••••••••" />
+        <div id="login-status"></div>
+        <button class="btn" onclick="login()">Login</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRODUCTS -->
+  <div id="products" class="section active">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <h2>Products</h2>
+      <button class="btn" onclick="loadProducts()">↻ Refresh</button>
+    </div>
+    <div id="products-list" class="grid"><p style="color:#94a3b8">Loading...</p></div>
+    <br>
+    <div class="card">
+      <h3>Add Product</h3><br>
+      <label>Name</label><input id="p-name" placeholder="Product name" />
+      <label>Description</label><input id="p-desc" placeholder="Description" />
+      <label>Price ($)</label><input id="p-price" type="number" placeholder="29.99" />
+      <label>Stock</label><input id="p-stock" type="number" placeholder="100" />
+      <div id="product-status"></div>
+      <button class="btn" onclick="addProduct()">Add Product</button>
+    </div>
+  </div>
+
+  <!-- ORDERS -->
+  <div id="orders" class="section">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <h2>Orders</h2>
+      <button class="btn" onclick="loadOrders()">↻ Refresh</button>
+    </div>
+    <div id="orders-list"><p style="color:#94a3b8">Loading...</p></div>
+    <br>
+    <div class="card">
+      <h3>Create Order</h3><br>
+      <label>User ID</label><input id="o-userid" type="number" placeholder="1" />
+      <label>Product ID</label><input id="o-productid" type="number" placeholder="1" />
+      <label>Quantity</label><input id="o-qty" type="number" placeholder="1" />
+      <label>Total Price ($)</label><input id="o-price" type="number" placeholder="29.99" />
+      <div id="order-status"></div>
+      <button class="btn" onclick="createOrder()">Create Order</button>
+    </div>
+  </div>
+
+  <!-- CHAT -->
+  <div id="chat" class="section">
+    <h2>User Chat</h2>
+    <div class="card">
+      <div class="chat-box" id="chat-messages"></div>
+      <div class="row">
+        <input id="chat-from" placeholder="Your name" style="flex:1" />
+        <input id="chat-to" placeholder="To user" style="flex:1" />
+      </div>
+      <input id="chat-msg" placeholder="Type a message..." />
+      <button class="btn" onclick="sendMessage()">Send</button>
+    </div>
+  </div>
+
+  <!-- HEALTH -->
+  <div id="health" class="section">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <h2>Service Health</h2>
+      <button class="btn" onclick="checkHealth()">↻ Check</button>
+    </div>
+    <div id="health-grid" class="grid"></div>
+  </div>
+
+</div>
+
+<script>
+  const API = '/api';
+
+let token = localStorage.getItem('token') || null;
+let currentUser = JSON.parse(localStorage.getItem('user') || 'null');
+
+function updateUserInfo() {
+  document.getElementById('userInfo').textContent =
+    currentUser ? `👤 ${currentUser.username}` : 'Not logged in';
+}
+updateUserInfo();
+
+function showSection(name) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById(name).classList.add('active');
+  event.target.classList.add('active');
+
+  if (name === 'products') loadProducts();
+  if (name === 'orders') loadOrders();
+  if (name === 'health') checkHealth();
+  if (name === 'chat') loadChat();
+}
+
+function setStatus(id, msg, type) {
+  const el = document.getElementById(id);
+  el.className = `status ${type}`;
+  el.textContent = msg;
+  setTimeout(() => (el.textContent = ''), 4000);
+}
+
+// ================= AUTH =================
+
+async function register() {
+  const username = document.getElementById('reg-username').value;
+  const email = document.getElementById('reg-email').value;
+  const password = document.getElementById('reg-password').value;
+
+  try {
+    const r = await fetch(`${API}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, email, password }),
+    });
+
+    const data = await r.json();
+    if (r.ok) setStatus('reg-status', `Registered: ${data.username}`, 'success');
+    else setStatus('reg-status', data.error || 'Error', 'error');
+  } catch (e) {
+    setStatus('reg-status', 'Service unavailable', 'error');
+  }
+}
+
+async function login() {
+  const email = document.getElementById('login-email').value;
+  const password = document.getElementById('login-password').value;
+
+  try {
+    const r = await fetch(`${API}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+
+    const data = await r.json();
+
+    if (r.ok) {
+      token = data.token;
+      currentUser = data.user;
+
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(currentUser));
+
+      updateUserInfo();
+      setStatus('login-status', `Welcome, ${data.user.username}!`, 'success');
+    } else {
+      setStatus('login-status', data.error || 'Error', 'error');
+    }
+  } catch (e) {
+    setStatus('login-status', 'Service unavailable', 'error');
+  }
+}
+
+// ================= PRODUCTS =================
+
+async function loadProducts() {
+  try {
+    const r = await fetch(`${API}/products`);
+    const data = await r.json();
+
+    const container = document.getElementById('products-list');
+
+    if (!data.length) {
+      container.innerHTML = '<p style="color:#94a3b8">No products yet.</p>';
+      return;
+    }
+
+    container.innerHTML = data
+      .map(
+        p => `
+      <div class="card">
+        <h3>${p.name}</h3>
+        <p>${p.description || 'No description'}</p>
+        <p class="price">$${parseFloat(p.price).toFixed(2)}</p>
+        <p style="margin-top:6px;font-size:0.82rem;color:#64748b">
+          Stock: ${p.stock} | ID: ${p.id}
+        </p>
+      </div>`
+      )
+      .join('');
+  } catch (e) {
+    document.getElementById('products-list').innerHTML =
+      '<p style="color:#f87171">Failed to load products</p>';
+  }
+}
+
+async function addProduct() {
+  const body = {
+    name: document.getElementById('p-name').value,
+    description: document.getElementById('p-desc').value,
+    price: document.getElementById('p-price').value,
+    stock: document.getElementById('p-stock').value,
+  };
+
+  try {
+    const r = await fetch(`${API}/products`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    const data = await r.json();
+
+    if (r.ok) {
+      setStatus('product-status', 'Product added!', 'success');
+      loadProducts();
+    } else setStatus('product-status', data.error || 'Error', 'error');
+  } catch (e) {
+    setStatus('product-status', 'Service unavailable', 'error');
+  }
+}
+
+// ================= ORDERS =================
+
+async function loadOrders() {
+  try {
+    const r = await fetch(`${API}/orders`);
+    const data = await r.json();
+
+    const container = document.getElementById('orders-list');
+
+    if (data.error) {
+      container.innerHTML = `
+        <div class="card" style="border-color:#f87171">
+          <p style="color:#f87171">⚠️ ${data.error}</p>
+        </div>`;
+      return;
+    }
+
+    if (!data.length) {
+      container.innerHTML = '<p style="color:#94a3b8">No orders yet.</p>';
+      return;
+    }
+
+    container.innerHTML = data
+      .map(
+        o => `
+      <div class="card">
+        <h3>Order #${o.id}</h3>
+        <p>User ID: ${o.user_id} | Product ID: ${o.product_id}</p>
+        <p>Qty: ${o.quantity} | Total: $${parseFloat(o.total_price).toFixed(2)}</p>
+        <p><span class="badge ok">${o.status}</span></p>
+      </div>`
+      )
+      .join('');
+  } catch (e) {
+    document.getElementById('orders-list').innerHTML =
+      '<div class="card"><p style="color:#f87171">Order Service Unavailable</p></div>';
+  }
+}
+
+async function createOrder() {
+  const body = {
+    user_id: parseInt(document.getElementById('o-userid').value),
+    product_id: parseInt(document.getElementById('o-productid').value),
+    quantity: parseInt(document.getElementById('o-qty').value),
+    total_price: parseFloat(document.getElementById('o-price').value),
+  };
+
+  try {
+    const r = await fetch(`${API}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    const data = await r.json();
+
+    if (r.ok) {
+      setStatus('order-status', 'Order created!', 'success');
+      loadOrders();
+    } else setStatus('order-status', data.error || 'Error', 'error');
+  } catch (e) {
+    setStatus('order-status', 'Service unavailable', 'error');
+  }
+}
+
+// ================= CHAT =================
+
+async function loadChat() {
+  try {
+    const r = await fetch(`${API}/chat`);
+    const data = await r.json();
+
+    const box = document.getElementById('chat-messages');
+
+    if (!data.length) {
+      box.innerHTML = '<p style="color:#64748b">No messages</p>';
+      return;
+    }
+
+    box.innerHTML = data
+      .map(
+        m => `
+      <div class="msg">
+        <div class="sender">${m.from_user} → ${m.to_user}</div>
+        <div class="text">${m.message}</div>
+      </div>`
+      )
+      .join('');
+
+    box.scrollTop = box.scrollHeight;
+  } catch (e) {}
+}
+
+async function sendMessage() {
+  const from_user = document.getElementById('chat-from').value || 'Anonymous';
+  const to_user = document.getElementById('chat-to').value || 'All';
+  const message = document.getElementById('chat-msg').value;
+
+  try {
+    await fetch(`${API}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from_user, to_user, message }),
+    });
+
+    document.getElementById('chat-msg').value = '';
+    loadChat();
+  } catch (e) {}
+}
+
+// ================= HEALTH =================
+
+async function checkHealth() {
+  const services = [
+    { name: 'Auth Service', url: '/api/auth/health' },
+    { name: 'Product Service', url: '/api/products/health' },
+    { name: 'Order Service', url: '/api/orders/health' },
+    { name: 'User Service', url: '/api/users/health' },
+  ];
+
+  const grid = document.getElementById('health-grid');
+
+  grid.innerHTML = services
+    .map(
+      s => `
+    <div class="card" id="${s.name}">
+      <h3>${s.name}</h3>
+      <p>Checking...</p>
+    </div>`
+    )
+    .join('');
+
+  for (const s of services) {
+    try {
+      const r = await fetch(s.url);
+      const data = await r.json();
+
+      document.getElementById(s.name).innerHTML = `
+        <h3>${s.name}</h3>
+        <span class="badge ok">✓ HEALTHY</span>
+      `;
+    } catch (e) {
+      document.getElementById(s.name).innerHTML = `
+        <h3>${s.name}</h3>
+        <span class="badge err">✗ UNREACHABLE</span>
+      `;
+    }
+  }
+}
+
+loadProducts();
+</script>
+</body>
+</html>

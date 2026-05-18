@@ -1,0 +1,25 @@
+---
+# Usage: ansible-playbook -i inventory.ini teardown.yml
+- name: Tear down SRE stack
+  hosts: local
+  become: false
+
+  vars:
+    compose_file: "{{ playbook_dir }}/../docker-compose.yml"
+
+  tasks:
+    - name: Stop and remove all containers
+      command: docker compose -f {{ compose_file }} down -v --remove-orphans
+      args:
+        chdir: "{{ playbook_dir }}/.."
+      register: down_result
+
+    - name: Remove built images
+      command: docker compose -f {{ compose_file }} down --rmi local
+      args:
+        chdir: "{{ playbook_dir }}/.."
+      ignore_errors: true
+
+    - name: Teardown complete
+      debug:
+        msg: "All containers and volumes removed."
