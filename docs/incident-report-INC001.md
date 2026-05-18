@@ -202,6 +202,5 @@ Monthly SLO status: **Within budget** — no SLO breach declared.
 
 ---
 
-*Document prepared by: On-call SRE*
-*Review status: Approved*
-*Next review: 30 days*
+*Document prepared by: Aknur Ondasyn SE-2438*
+
